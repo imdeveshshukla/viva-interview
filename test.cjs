@@ -7,7 +7,9 @@ const mock=http.createServer(async(req,res)=>{
  assert.equal(req.headers.authorization,'Bearer fake-test-key')
  const {notes,turns}=JSON.parse(JSON.parse(body).messages[1].content.split('\n')[0])
  assert.match(notes,/Database/)
- if(!calls++){res.writeHead(429);return res.end()}
+ calls++
+ if(calls===1){res.writeHead(429);return res.end(JSON.stringify({error:{code:'insufficient_quota',message:'fake-test-key'}}))}
+ if(calls===2){res.writeHead(429,{'retry-after':'3'});return res.end()}
  const result=turns.length===3?{reviews:turns.map(()=>({score:85,feedback:'Great example'}))}:{question:turns.length?'Explain '+turns.at(-1).answer:'What is indexing?'}
  res.end(JSON.stringify({choices:[{message:{content:JSON.stringify(result)}}]}))
 }).listen(3801,'127.0.0.1')
@@ -33,7 +35,9 @@ async function test(){
  await p.selectOption('#count',{label:'3 questions'})
  await p.click('#start');await p.selectOption('#provider','Custom')
  await p.fill('#secret','fake-test-key');await p.click('#config button.primary')
- await p.click('#start');await p.getByText(/429/).waitFor();await p.click('#retry')
+ await p.click('#start');await p.getByText(/429.*quota exhausted/).waitFor()
+ assert(!(await p.locator('#stage').innerText()).includes('fake-test-key'))
+ await p.click('#retry');await p.getByText(/Temporary rate limit.*3 seconds/).waitFor();await p.click('#retry')
  for(let i=0;i<3;i++){
  if(i)await p.getByText('Explain index'+(i-1)).waitFor()
  await p.fill('#answer','index'+i);await p.click('#next')

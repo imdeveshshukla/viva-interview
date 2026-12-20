@@ -1,3 +1,4 @@
+import {providerError} from './provider-errors.mjs'
 import http from 'node:http'
 import {readFile} from 'node:fs/promises'
 import {fork} from 'node:child_process'
@@ -47,8 +48,8 @@ async function interview({provider,key,model,notes,level,count,turns}){
  const format=provider==='Local'?{temperature:0.35,response_format:{type:'json_schema',json_schema:{name:'interview',strict:true,schema}}}:provider==='OpenAI'?{response_format:{type:'json_object'}}:{}
  const [url]=providers[provider]
  let response
- try{response=await fetch(url+'/chat/completions',{method:'POST',redirect:'error',signal:AbortSignal.timeout(90000),headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({model,max_tokens:4096,messages:[{role:'system',content:prompt},{role:'user',content:JSON.stringify({notes,turns})+'\nInterviewer task: '+task}],...format})})}catch{throw Error('Provider unavailable or timed out. Retry or change provider.')}
- if(!response.ok)throw Error('Provider error '+response.status+'. Check API key, model, quota and context size.')
+ try{response=await fetch(url+'/chat/completions',{method:'POST',redirect:'error',signal:AbortSignal.timeout(90000),headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({model,...(provider==='OpenAI'?{max_completion_tokens:done?4096:1536}:{max_tokens:4096}),messages:[{role:'system',content:prompt},{role:'user',content:JSON.stringify({notes,turns})+'\nInterviewer task: '+task}],...format})})}catch{throw Error('Provider unavailable or timed out. Retry or change provider.')}
+ if(!response.ok)throw await providerError(response,provider)
  try{
  const data=JSON.parse((await response.json()).choices[0].message.content.trim().replace(/^\x60{3}(json)?|\x60{3}$/gi,''))
  if(localGrade){
@@ -80,10 +81,10 @@ http.createServer(async(req,res)=>{
  if(path==='/providers')return json(Object.fromEntries(Object.entries(providers).map(([k,v])=>[k,v[1]])))
  if(req.method!=='POST'||req.headers['x-viva']!=='1')return json({},404)
  let size=0,parts=[]
- for await(const d of req){if((size+=d.length)>10485760)return json({error:'Maximum file size is 10 MB.'},413);parts.push(d)}
+ for await(const d of req){if((size+=d.length)>10485760)return json({error:'Interview request too large. Shorten the transcript.'},413);parts.push(d)}
  const bytes=Buffer.concat(parts)
  if(path==='/interview')return json(await interview(JSON.parse(bytes)))
  if(path==='/speak'){const wav=await speech(bytes.toString());res.writeHead(200,{'Content-Type':'audio/wav'});return res.end(wav)}
  json({error:'Unsupported file type.'},400)
- }catch(e){json({error:e.message},400)}
+ }catch(e){json({error:e.message},e.status||400)}
 }).listen(Number(process.env.PORT||3000),'0.0.0.0')

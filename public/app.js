@@ -137,11 +137,22 @@ async function advance(){
  const done=run.turns.length===run.count
  screen('<article role=status><h2>'+(done?'Reviewing your answers…':'Preparing question '+(run.turns.length+1)+'…')+'</h2><progress></progress></article>')
  try{
- const data=run.sample?demo():await post('interview',JSON.stringify({...run,...credentials,notes:context(run.notes,run.turns,credentials.provider==='Local'?12000:40000)}))
+ const data=run.sample?demo():await post('interview',JSON.stringify({...run,...credentials,notes:context(run.notes,run.turns,run.compact?6000:credentials.provider==='Local'?12000:40000)}))
  if(done)finish(data.reviews)
  else question(data.question)
  }catch(e){
  screen('<article><h2>Interview paused</h2><p>'+esc(e.message)+'</p><button id=edit>API settings</button><button class=primary id=retry>Retry</button></article>')
+ if(credentials.provider==='OpenAI'&&e.message.includes('(429)')){
+  const links=document.createElement('p')
+  links.innerHTML='<a href="https://platform.openai.com/settings/organization/billing/overview" target="_blank" rel="noopener noreferrer">API billing</a> · <a href="https://platform.openai.com/settings/organization/limits" target="_blank" rel="noopener noreferrer">API limits</a>'
+  $('edit').before(links)
+ }
+ if(!run.compact&&run.notes.length>6000&&!e.message.includes('quota exhausted')&&/429|context|token limit/.test(e.message)){
+  const compact=document.createElement('button')
+  compact.textContent='Retry with shorter excerpts'
+  compact.onclick=()=>{run.compact=true;advance()}
+  $('retry').before(compact)
+ }
  $('edit').onclick=settings
  $('retry').onclick=advance
  }finally{busy=false}
