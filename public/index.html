@@ -1,0 +1,24 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Viva | Interview practice</title><link rel=stylesheet href=/style.css>
+<header><div class=bar><strong><b><i data-lucide=audio-lines></i></b>Viva</strong><nav><button id=home class=active><i data-lucide=mic></i>Practice</button><button id=historyBtn><i data-lucide=history></i>History</button></nav><button id=api><i data-lucide=key-round></i><span>API settings</span></button></div></header>
+<main><section id=setup><h1>Set up your interview</h1><p>Bring your study material and practice answering questions in English.</p>
+<div class=grid><article><h2><i data-lucide=book-open></i>Study material</h2>
+<div class=tabs><button id=upload class=active><i data-lucide=upload></i>Upload file</button><button id=type><i data-lucide=text-cursor-input></i>Enter topic or notes</button></div>
+<input hidden type=file id=file accept=".pdf,.docx,.txt,.md,.ipynb,.jpg,.jpeg,.png">
+<button id=drop><svg width="152" height="108" viewBox="0 0 152 108" fill="none" stroke="#302157" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden=true>
+<ellipse cx="76" cy="96" rx="47" ry="5" fill="#e6dffc" stroke="none"/>
+<g transform="rotate(-14 72 54)"><rect x="40" y="20" width="54" height="68" rx="6" fill="#ae92fa"/><path d="M47 29h37v50H47z" fill="#dfd4ff"/></g>
+<g transform="rotate(10 81 52)"><path d="M60 14h36l16 16v54q0 6-6 6H60q-6 0-6-6V20q0-6 6-6Z" fill="white"/><path d="M96 14v12q0 4 4 4h12" fill="#cbb8ff"/><path d="M66 32h17" stroke="#885cf6" stroke-width="5"/><path d="M66 45h33M66 54h33M66 63h21"/></g>
+<path d="M26 12q1 10 10 11-9 1-10 11-1-10-10-11 9-1 10-11M130 52q1 7 8 8-7 1-8 8-1-7-8-8 7-1 8-8" fill="#c7afff"/><path d="M122 20l4-6m3 13 7-2M21 73l-6 3" stroke="#916bea" stroke-width="3"/></svg>
+<span id=dropTitle>Drag and drop your file here</span><small>PDF, DOCX, TXT, MD, IPYNB, JPG or PNG · Up to 10 MB</small><em>Browse files</em></button>
+<textarea hidden id=notes placeholder="Enter a subject like database indexing, or paste your study notes here…" aria-label="Study topic or notes"></textarea>
+<div id=materialMsg></div><button id=sample><i data-lucide=sparkles></i>Try a sample interview <i data-lucide=arrow-up-right></i></button></article>
+<article><h2><i data-lucide=sliders-horizontal></i>Interview settings</h2>
+<label for=level>Difficulty</label><div id=level></div>
+<label for=count>Number of questions</label><div class=select><i data-lucide=list-ordered></i><select id=count><option>3 questions</option><option selected>5 questions</option><option>7 questions</option><option>10 questions</option></select></div>
+<label>AI interviewer</label><button id=providerBtn></button>
+<button class=primary id=start>Start interview<i data-lucide=arrow-right></i></button><small class=center><i data-lucide=clock-3></i><span id=duration></span></small></article></div>
+<footer><i data-lucide=shield-check></i>Your API key stays in memory and is never saved to history.</footer></section>
+<section id=stage hidden></section></main>
+<dialog id=settings><form id=config><h2>API settings<button type=button id=closeBtn aria-label=Close><i data-lucide=x></i></button></h2>
+<label for=provider>Provider</label><select id=provider></select><label for=model>Model ID</label><input id=model required><label for=secret>API key</label><input type=password id=secret autocomplete=off placeholder="Paste your key" required><p>Your key passes through this server to the selected provider. Each turn sends the material and transcript. Provider fees may apply. Reload to forget the key.</p><button class=primary>Use for this session</button></form></dialog>
+<script src=/icons.js></script><script type=module src=/app.js></script></html>
