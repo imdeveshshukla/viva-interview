@@ -1,3 +1,6 @@
+import {extract,context} from './material.js'
+import {conversation,release,unlock} from './voice.js'
+window.addEventListener('pagehide',release)
 const $=id=>document.getElementById(id),icon=name=>'<i data-lucide="'+name+'"></i>',draw=()=>lucide.createIcons(),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 let credentials={},difficulty='Medium',typed=false,uploaded='',run,busy=false
 const defaults=await (await fetch('/providers')).json()
@@ -65,13 +68,11 @@ async function read(file){
  $('dropTitle').textContent='Reading file…'
  $('materialMsg').textContent=''
  try{
- if(file.size>10485760)throw Error('Maximum size is 10 MB.')
- const {text}=await post('extract/'+file.name.split('.').pop().toLowerCase(),file)
+ const {text,size,sampled}=await extract(file,msg=>$('dropTitle').textContent=msg)
  $('notes').value=text
- if(text.length>50000){mode(true);throw Error('Only the beginning is shown. Shorten to 50,000 characters.')}
  uploaded=text
- $('dropTitle').textContent='Ready · '+text.length+' characters'
- $('materialMsg').textContent=file.name.slice(0,48)+' · Review or edit in “Enter topic or notes”.'
+ $('dropTitle').textContent='Ready · '+size.toLocaleString()+' characters'
+ $('materialMsg').textContent=file.name.slice(0,48)+' · '+(sampled?'Sampled sections across this large file. ':text.length>12000?'The interviewer selects excerpts for each turn. ':'')+'Review in “Enter topic or notes”.'
  }catch(e){$('dropTitle').textContent='Drag and drop your file here';$('materialMsg').textContent=e.message}
  finally{$('drop').disabled=$('start').disabled=false;$('file').value=''}
 }
@@ -91,7 +92,7 @@ function screen(html,history=false){
 function leave(){
  if(busy)return false
  if(run&&!confirm('Leave this interview? Your current answers will be lost.'))return false
- window.speechSynthesis?.cancel()
+ release()
  run=null
  return true
 }
@@ -122,11 +123,11 @@ $('sample').onclick=()=>{
 }
 $('start').onclick=()=>{
  if(!(typed?$('notes').value:uploaded).trim()){$('materialMsg').textContent='Upload a file or enter a topic first.';return}
- if((typed?$('notes').value:uploaded).length>50000){$('materialMsg').textContent='Shorten your material to 50,000 characters.';return}
  if(!credentials.key)return settings()
  begin(false)
 }
 function begin(sample){
+ if($('handsfree').checked&&window.AudioContext)unlock().catch(()=>{})
  run={sample,notes:typed?$('notes').value:uploaded,level:difficulty,count:sample?3:count(),turns:[]}
  advance()
 }
@@ -136,7 +137,7 @@ async function advance(){
  const done=run.turns.length===run.count
  screen('<article role=status><h2>'+(done?'Reviewing your answers…':'Preparing question '+(run.turns.length+1)+'…')+'</h2><progress></progress></article>')
  try{
- const data=run.sample?demo():await post('interview',JSON.stringify({...run,...credentials}))
+ const data=run.sample?demo():await post('interview',JSON.stringify({...run,...credentials,notes:context(run.notes,run.turns,credentials.provider==='Local'?12000:40000)}))
  if(done)finish(data.reviews)
  else question(data.question)
  }catch(e){
@@ -147,23 +148,40 @@ async function advance(){
 }
 function question(q){
  const n=run.turns.length+1
- screen(`<article><small>${run.sample?'Sample · Photosynthesis':esc(credentials.provider)+' · '+run.level} · Question ${n} of ${run.count}</small><progress value="${n}" max="${run.count}"></progress><h2>${esc(q)}</h2><button id=listen>${icon('volume-2')}Read aloud</button><textarea id=answer maxlength=5000 aria-label="Your answer" placeholder="Type your answer in English…"></textarea><button class=primary id=next>${n===run.count?'See results':'Submit answer'} ${icon('arrow-right')}</button><button id=skip>Skip question</button></article>`)
- $('listen').hidden=!window.speechSynthesis
- $('listen').onclick=()=>{speechSynthesis.cancel();const voice=new SpeechSynthesisUtterance(q);voice.lang='en-US';speechSynthesis.speak(voice)}
+ screen(`<article class=room>
+ <small>${run.sample?'Sample · Photosynthesis':esc(credentials.provider)+' · '+run.level} · Question ${n} of ${run.count}</small>
+ <progress value="${n}" max="${run.count}"></progress>
+ <div id=voice><div class=orb>${icon('audio-lines')}</div>
+ <div id=state role=status>Preparing…</div>
+ <meter id=meter aria-label="Microphone level" min=0 max=1 value=0></meter></div>
+ <h2>${esc(q)}</h2>
+ <div class=controls><button id=repeat>${icon('rotate-ccw')}Replay</button><button id=pause>Pause</button></div>
+ <label for=answer>Your transcript</label>
+ <textarea id=answer placeholder="Your answer will appear here. Pause to edit."></textarea>
+ <small>Pause for a few seconds to send automatically. Use headphones for clearer audio.</small>
+ <div class=controls><button id=skip>Skip question</button><button class=primary id=next>${n===run.count?'See results':'Send answer'} ${icon('arrow-right')}</button></div></article>`)
+ const box=$('answer')
+ let submitted=false
+ const stop=conversation(q,box,submit,$('handsfree').checked)
  function submit(answer){
- window.speechSynthesis?.cancel()
- run.turns.push({question:q,answer})
- advance()
+  if(submitted)return
+  submitted=true
+  stop()
+  run.turns.push({question:q,answer})
+  advance()
  }
- $('next').onclick=()=>{const a=$('answer').value.trim();if(a)submit(a);else $('answer').focus()}
+ $('next').onclick=()=>{if(box.value.trim())submit(box.value.trim());else box.focus()}
  $('skip').onclick=()=>submit('')
- $('answer').focus()
+ if(!$('handsfree').checked)box.focus()
 }
 function finish(reviews){
+ release()
  const score=Math.floor(reviews.reduce((a,r)=>a+r.score,0)/run.count)
  const title=(run.sample?'Sample · ':'')+(score>=70?'Pass':'Fail')
- let notice=''
- try{localStorage.viva=JSON.stringify([{title,score,date:new Date().toLocaleString(),count:run.count},...records()].slice(0,20))}catch{notice='History unavailable.'}
+ const normalized=run.turns.map(t=>t.answer.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim())
+ const repeated=normalized.some((a,i)=>a.split(' ').length>=5&&normalized.indexOf(a)<i)
+ let notice=repeated?'Several answers were identical. Check that each response addresses its own question. The AI may overestimate your score.':''
+ try{localStorage.viva=JSON.stringify([{title,score,date:new Date().toLocaleString(),count:run.count},...records()].slice(0,20))}catch{notice+=' History unavailable.'}
  screen('<article><small>Interview complete · Pass mark 70%</small><h1>'+title+' · '+score+'%</h1><p>'+(run.sample?'Keyword check only.':'AI practice estimate based on accuracy, completeness and clarity.')+' '+notice+'</p>'+reviews.map((r,i)=>`<details ${i===0?'open':''}><summary>${i+1}. ${esc(run.turns[i].question)} · ${r.score}%</summary><p>${esc(run.turns[i].answer||'Skipped')}</p>${esc(r.feedback)}</details>`).join('')+'<button class=primary id=again>Practice again</button></article>')
  run=null
  $('again').onclick=()=>$('home').click()

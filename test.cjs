@@ -21,7 +21,7 @@ async function test(){
  await p.goto('http://127.0.0.1:3800')
  await p.waitForSelector('#level button')
  await p.screenshot({path:'/tmp/viva.png'})
- await p.click('#sample');await p.click('#begin')
+ await p.uncheck('#handsfree');await p.click('#sample');await p.click('#begin')
  for(let i=0;i<3;i++)await p.click('#skip')
  await p.getByText('Sample · Fail · 0%').waitFor()
  await p.click('#again')
@@ -41,12 +41,18 @@ async function test(){
  await p.getByText('Pass · 85%').waitFor()
  await p.click('#historyBtn');assert.equal(await p.locator('#stage article').count(),2)
  assert(!/fake-test-key|Database|index1/.test(await p.evaluate(()=>JSON.stringify(localStorage))))
- await p.reload();await p.getByText('Add API key').waitFor()
+ await p.reload();await p.getByText('Add API key').waitFor();p.setDefaultTimeout(90000)
  console.log('Browser flow passed')
- for(const [ext,code] of Object.entries({pdf:'from reportlab.pdfgen.canvas import Canvas;c=Canvas(o);c.drawString(60,600,"Database notes");c.save()',docx:'import docx;d=docx.Document();d.add_paragraph("Database notes");d.save(o)',png:'from PIL import Image,ImageDraw,ImageFont;i=Image.new("RGB",(600,100),"white");ImageDraw.Draw(i).text((20,10),"Database notes",font=ImageFont.truetype("DejaVuSans.ttf",52),fill="black");i.save(o,"PNG")',ipynb:'o.write(b\'{"cells":[{"source":["Database notes"]}]}\')'})){
- const body=execFileSync('python3',['-c','import io,sys;o=io.BytesIO();'+code+';sys.stdout.buffer.write(o.getvalue())'])
- const res=await fetch('http://127.0.0.1:3800/extract/'+ext,{method:'POST',headers:{'X-Viva':'1'},body})
- assert.match(await res.text(),/Database notes/);console.log(ext,'passed')
+ for(const [ext,code] of Object.entries({pdf:'from reportlab.pdfgen.canvas import Canvas;c=Canvas(o);c.drawString(60,600,"Database notes");c.save()',scan:'from PIL import Image,ImageDraw,ImageFont;i=Image.new("RGB",(1800,500),"white");ImageDraw.Draw(i).text((60,60),"Database notes",font=ImageFont.truetype("DejaVuSans.ttf",115),fill="black");i.save(o,"PDF",resolution=150)',docx:'import docx;d=docx.Document();d.add_paragraph("Database notes");d.save(o)',png:'from PIL import Image,ImageDraw,ImageFont;i=Image.new("RGB",(2400,1600),"white");ImageDraw.Draw(i).text((20,10),"Database notes",font=ImageFont.truetype("DejaVuSans.ttf",52),fill="black");i.save(o,"PNG",compress_level=0)',ipynb:'o.write(b\'{"cells":[{"source":["Database notes"]}]}\')'})){
+ const body=execFileSync('python3',['-c','import io,sys;o=io.BytesIO();'+code+';sys.stdout.buffer.write(o.getvalue())'],{maxBuffer:20000000})
+ await p.setInputFiles('#file',{name:'notes.'+(ext==='scan'?'pdf':ext),mimeType:'application/octet-stream',buffer:body})
+ await p.waitForFunction(()=>!document.querySelector('#drop').disabled)
+ console.log(ext,await p.locator('#materialMsg').innerText())
+ assert.match(await p.locator('#notes').inputValue(),/Database notes/i)
  }
+ await p.setInputFiles('#file',{name:'big.txt',mimeType:'text/plain',buffer:Buffer.from('Database notes '.repeat(800000))})
+ await p.waitForFunction(()=>!document.querySelector('#drop').disabled)
+ assert.match(await p.locator('#materialMsg').innerText(),/Sampled/)
+ console.log('12 MB text passed')
 }
 test().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{await browser?.close();app.kill();mock.close()})
