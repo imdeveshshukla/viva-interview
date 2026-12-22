@@ -17,20 +17,6 @@ class Sections {
   return {text,size:this.size,sampled:this.step>1}
  }
 }
-export function context(text,turns,limit){
- if(text.length<=limit)return text
- const chunks=text.match(/[\s\S]{1,1200}/g)
- const terms=new Set(turns.slice(-2).map(t=>t.question+' '+t.answer).join(' ').toLowerCase().match(/[a-z]{5,}/g))
- const slots=Math.floor(limit/1210)
- const selected=new Set([0,chunks.length-1])
- if(terms.size){
-  const ranked=chunks.map((s,i)=>({i,score:[...new Set(s.toLowerCase().match(/[a-z]{5,}/g))].filter(w=>terms.has(w)).length}))
-  for(const r of ranked.sort((a,b)=>b.score-a.score).slice(0,Math.floor(slots/2)))if(r.score)selected.add(r.i)
- }
- const left=slots-selected.size
- for(let i=0;i<left;i++)selected.add(Math.floor((i+(turns.length*0.37+0.5)%1)*chunks.length/left))
- return [...selected].sort((a,b)=>a-b).map(i=>chunks[i]).join('\n…\n')
-}
 export async function extract(file,progress){
  const ext=file.name.split('.').pop().toLowerCase(),out=new Sections()
  let worker

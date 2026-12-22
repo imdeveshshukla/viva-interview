@@ -1,4 +1,5 @@
-import {extract,context} from './material.js'
+import {indexMaterial,choose} from './passages.mjs'
+import {extract} from './material.js'
 import {conversation,release,unlock} from './voice.js'
 window.addEventListener('pagehide',release)
 const $=id=>document.getElementById(id),icon=name=>'<i data-lucide="'+name+'"></i>',draw=()=>lucide.createIcons(),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
@@ -6,21 +7,50 @@ let credentials={},difficulty='Medium',typed=false,uploaded='',run,busy=false
 const defaults=await (await fetch('/providers')).json()
 for(const p in defaults)$('provider').add(new Option(p,p))
 $('provider').onchange=()=>{$('model').value=defaults[$('provider').value];$('secret').value=''}
+let discovery=0,previousOpening
+const local=p=>p==='Local'||p==='Ollama'
+async function refreshModels(){
+ const id=++discovery
+ const menu=$('installed')
+ menu.replaceChildren()
+ $('modelStatus').textContent='Looking for Ollama on this computer…'
+ $('config').querySelector('.primary').disabled=true
+ try{
+  const {models,error}=await (await fetch('/ollama/models')).json()
+  if(id!==discovery)return
+  if(error)throw Error(error)
+  if(!models.length)throw Error('No local chat models found. Pull a model and refresh.')
+  for(const name of models)menu.add(new Option(name,name))
+  if(models.includes(credentials.model))menu.value=credentials.model
+  $('modelStatus').textContent='Connected locally. No API key needed.'
+  $('config').querySelector('.primary').disabled=false
+ }catch(e){if(id===discovery)$('modelStatus').textContent=e.message}
+}
+$('refresh').onclick=refreshModels
 function keyField(){
- const local=$('provider').value==='Local'
- $('secret').disabled=local
- $('secret').placeholder=local?'No key needed':'Paste your key'
+ const provider=$('provider').value
+ const ollama=provider==='Ollama'
+ discovery++
+ $('config').querySelector('.primary').disabled=false
+ $('ollamaBox').hidden=!ollama
+ $('cloudBox').hidden=ollama
+ $('installed').disabled=!ollama
+ $('model').disabled=ollama
+ $('secret').disabled=local(provider)
+ $('secret').placeholder=local(provider)?'No key needed':'Paste your key'
+ if(ollama)refreshModels()
 }
 $('provider').addEventListener('change',keyField)
-function settings(){
- $('provider').value=credentials.provider||'OpenAI'
+function settings(prefer){
+ $('provider').value=prefer==='Ollama'?'Ollama':credentials.provider||'OpenAI'
  $('model').value=credentials.model||defaults.OpenAI
- $('secret').value=credentials.provider==='Local'?'':credentials.key||''
+ $('secret').value=local(credentials.provider)||prefer==='Ollama'?'':credentials.key||''
  keyField();$('settings').showModal()
 }
+$('localChoice').onclick=()=>settings('Ollama')
 if(defaults.Local)credentials={provider:'Local',key:'local',model:defaults.Local}
 function provider(){
- $('providerBtn').innerHTML=icon('bot')+(credentials.provider||'OpenAI')+'<small>'+(credentials.provider==='Local'?'No key needed':credentials.key?'Key set':'Add API key')+'</small>'+icon('chevron-down')
+ $('providerBtn').innerHTML=icon('bot')+(credentials.provider||'OpenAI')+'<small>'+(local(credentials.provider)?esc(credentials.model) + ' · Local':credentials.key?'Key set':'Add API key')+'</small>'+icon('chevron-down')
  draw()
 }
 $('api').onclick=$('providerBtn').onclick=settings
@@ -28,7 +58,7 @@ $('api').ariaLabel='API settings'
 $('closeBtn').onclick=()=>$('settings').close()
 $('config').onsubmit=e=>{
  e.preventDefault()
- credentials={provider:$('provider').value,key:$('provider').value==='Local'?'local':$('secret').value.trim(),model:$('model').value.trim()}
+ credentials={provider:$('provider').value,key:local($('provider').value)?'local':$('secret').value.trim(),model:$('provider').value==='Ollama'?$('installed').value:$('model').value.trim()}
  $('secret').value=''
  $('settings').close()
  provider()
@@ -72,7 +102,7 @@ async function read(file){
  $('notes').value=text
  uploaded=text
  $('dropTitle').textContent='Ready · '+size.toLocaleString()+' characters'
- $('materialMsg').textContent=file.name.slice(0,48)+' · '+(sampled?'Sampled sections across this large file. ':text.length>12000?'The interviewer selects excerpts for each turn. ':'')+'Review in “Enter topic or notes”.'
+ $('materialMsg').textContent=file.name.slice(0,48)+' · '+(sampled?'Sampled sections across this large file. ':text.length>850?'Follow-ups use relevant passages. ':'')+'Review in “Enter topic or notes”.'
  }catch(e){$('dropTitle').textContent='Drag and drop your file here';$('materialMsg').textContent=e.message}
  finally{$('drop').disabled=$('start').disabled=false;$('file').value=''}
 }
@@ -128,7 +158,9 @@ $('start').onclick=()=>{
 }
 function begin(sample){
  if($('handsfree').checked&&window.AudioContext)unlock().catch(()=>{})
- run={sample,notes:typed?$('notes').value:uploaded,level:difficulty,count:sample?3:count(),turns:[]}
+ const notes=typed?$('notes').value:uploaded
+ const grounded=!sample&&(!typed||notes===uploaded||notes.trim().split(/\s+/).length>14)
+ run={sample,notes,level:difficulty,count:sample?3:count(),turns:[],index:grounded?indexMaterial(notes):null}
  advance()
 }
 async function advance(){
@@ -137,9 +169,16 @@ async function advance(){
  const done=run.turns.length===run.count
  screen('<article role=status><h2>'+(done?'Reviewing your answers…':'Preparing question '+(run.turns.length+1)+'…')+'</h2><progress></progress></article>')
  try{
- const data=run.sample?demo():await post('interview',JSON.stringify({...run,...credentials,notes:context(run.notes,run.turns,run.compact?6000:credentials.provider==='Local'?12000:40000)}))
+ const {level,count,turns,index}=run
+ const passages=index?choose(index,turns,done,run.compact?3000:12000):[]
+ if(!turns.length&&passages.length>1&&passages[0].text===previousOpening)passages.push(passages.shift())
+ const notes=index?passages.map(p=>p.text).join('\n'):run.notes
+ const data=run.sample?demo():await post('interview',JSON.stringify({level,count,turns,notes,passages,...credentials}))
  if(done)finish(data.reviews)
- else question(data.question)
+ else{
+  if(!turns.length&&index)previousOpening=index.parts[data.source-1]?.text
+  question(data.question,data.source)
+ }
  }catch(e){
  screen('<article><h2>Interview paused</h2><p>'+esc(e.message)+'</p><button id=edit>API settings</button><button class=primary id=retry>Retry</button></article>')
  if(credentials.provider==='OpenAI'&&e.message.includes('(429)')){
@@ -147,7 +186,7 @@ async function advance(){
   links.innerHTML='<a href="https://platform.openai.com/settings/organization/billing/overview" target="_blank" rel="noopener noreferrer">API billing</a> · <a href="https://platform.openai.com/settings/organization/limits" target="_blank" rel="noopener noreferrer">API limits</a>'
   $('edit').before(links)
  }
- if(!run.compact&&run.notes.length>6000&&!e.message.includes('quota exhausted')&&/429|context|token limit/.test(e.message)){
+ if(!run.compact&&run.notes.length>3000&&!e.message.includes('quota exhausted')&&/429|context|token limit/.test(e.message)){
   const compact=document.createElement('button')
   compact.textContent='Retry with shorter excerpts'
   compact.onclick=()=>{run.compact=true;advance()}
@@ -157,7 +196,7 @@ async function advance(){
  $('retry').onclick=advance
  }finally{busy=false}
 }
-function question(q){
+function question(q,source){
  const n=run.turns.length+1
  screen(`<article class=room>
  <small>${run.sample?'Sample · Photosynthesis':esc(credentials.provider)+' · '+run.level} · Question ${n} of ${run.count}</small>
@@ -178,12 +217,17 @@ function question(q){
   if(submitted)return
   submitted=true
   stop()
-  run.turns.push({question:q,answer})
+  run.turns.push({question:q,answer,source})
   advance()
  }
  $('next').onclick=()=>{if(box.value.trim())submit(box.value.trim());else box.focus()}
  $('skip').onclick=()=>submit('')
  if(!$('handsfree').checked)box.focus()
+}
+function citation(turn){
+ const passage=run.index?.parts[turn.source-1]
+ if(!passage)return ''
+ return '<details class="citation"><summary>Study material · Passage '+passage.id+'</summary><p>'+esc(passage.text)+'</p></details>'
 }
 function finish(reviews){
  release()
@@ -193,7 +237,7 @@ function finish(reviews){
  const repeated=normalized.some((a,i)=>a.split(' ').length>=5&&normalized.indexOf(a)<i)
  let notice=repeated?'Several answers were identical. Check that each response addresses its own question. The AI may overestimate your score.':''
  try{localStorage.viva=JSON.stringify([{title,score,date:new Date().toLocaleString(),count:run.count},...records()].slice(0,20))}catch{notice+=' History unavailable.'}
- screen('<article><small>Interview complete · Pass mark 70%</small><h1>'+title+' · '+score+'%</h1><p>'+(run.sample?'Keyword check only.':'AI practice estimate based on accuracy, completeness and clarity.')+' '+notice+'</p>'+reviews.map((r,i)=>`<details ${i===0?'open':''}><summary>${i+1}. ${esc(run.turns[i].question)} · ${r.score}%</summary><p>${esc(run.turns[i].answer||'Skipped')}</p>${esc(r.feedback)}</details>`).join('')+'<button class=primary id=again>Practice again</button></article>')
+ screen('<article><small>Interview complete · Pass mark 70%</small><h1>'+title+' · '+score+'%</h1><p>'+(run.sample?'Keyword check only.':'AI practice estimate based on accuracy, completeness and clarity.')+' '+notice+'</p>'+reviews.map((r,i)=>`<details ${i===0?'open':''}><summary>${i+1}. ${esc(run.turns[i].question)} · ${r.score}%</summary><p>${esc(run.turns[i].answer||'Skipped')}</p>${esc(r.feedback)}${citation(run.turns[i])}</details>`).join('')+'<button class=primary id=again>Practice again</button></article>')
  run=null
  $('again').onclick=()=>$('home').click()
 }

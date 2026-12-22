@@ -4,10 +4,11 @@
   "description": "Hands-free English interview practice from your study material",
   "main": "server.mjs",
   "scripts": {
-    "test": "node test.cjs",
+    "test": "node grounding-test.mjs && node test.cjs",
     "start": "node server.mjs",
     "prestart": "node setup.mjs",
-    "test:voice": "node voice-test.cjs"
+    "test:voice": "node voice-test.cjs",
+    "test:ollama": "node ollama-test.cjs"
   },
   "keywords": [],
   "author": "",
