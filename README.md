@@ -21,7 +21,7 @@ If PowerShell blocks npm scripts, use `npm.cmd ci` and `npm.cmd start`. No Pytho
 
 The voice ZIP includes the English recognition model. A source-only checkout downloads it once at startup using Node and the system tar program. If this fails, check network access to alphacephei.com and restart. Model source: [Vosk small English US 0.15](https://alphacephei.com/vosk/models), distributed unchanged inside a repacked archive under [Apache 2.0](VOSK-LICENSE.txt).
 
-Visit http://localhost:3000. PORT overrides 3000. For a scripted preview, select Try a sample interview. For real practice, open API settings, choose a provider, verify the model ID for your account and enter a key. A session of N questions usually makes N+1 provider calls. Viva may request one replacement per invalid or repeated question, which can incur additional charges. Use a trusted server with HTTPS for remote access.
+Visit http://localhost:3000. PORT overrides 3000. For a scripted preview, select Try a sample interview. For real practice, open API settings, choose a provider, verify the model ID for your account and enter a key. A session of N questions usually makes N+1 provider calls. Viva may request one replacement per invalid or repeated question from hosted providers, which can incur additional charges. Local models may get two retries with a focused excerpt. Use a trusted server with HTTPS for remote access.
 
 To try an interview, select **Enter topic or notes**, type “How database indexes work”, choose **Easy** and **3 questions**, then select **Start interview**. Leave **Voice conversation** checked and allow the microphone. Use a recent Chrome or Edge browser on localhost or HTTPS.
 

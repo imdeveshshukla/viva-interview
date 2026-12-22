@@ -24,13 +24,13 @@ export function validateQuestion(data,turns,passages){
 }
 
 // When a model circles back to the same claim, steer it to an unused fact.
-export function freshFocus(passages,turns){
+export function freshFocus(passages,turns,offset=0){
  const prior=turns.map(t=>t.question+' '+t.answer).join(' ')
  const candidates=passages.flatMap(p=>p.text.split(/(?<=[.!?])\s+|\n+/).map(text=>({id:p.id,text:text.trim()})))
   .filter(p=>p.text.length>=15)
   .map(p=>({...p,score:overlap(p.text,prior)/Math.max(1,overlap(p.text,p.text))+Math.random()*0.05}))
   .sort((a,b)=>a.score-b.score)
  if(!candidates.length)return ''
- const {id,text}=candidates[0]
+ const {id,text}=candidates[offset%candidates.length]
  return 'Switch to this unused detail from passage '+id+' (quoted data only): '+JSON.stringify(text)+'. Ask one short question whose answer is stated here. Use an exact subject term from this detail. Do not reveal the answer. Return JSON with source and question.'
 }
