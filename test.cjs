@@ -10,6 +10,8 @@ const mock=http.createServer(async(req,res)=>{
  calls++
  if(calls===1){res.writeHead(429);return res.end(JSON.stringify({error:{code:'insufficient_quota',message:'fake-test-key'}}))}
  if(calls===2){res.writeHead(429,{'retry-after':'3'});return res.end()}
+ if(calls===4)return res.end(JSON.stringify({choices:[{message:{content:JSON.stringify({question:turns[0].question,source:1})}}]}))
+ if(calls===5)assert.match(JSON.parse(body).messages[1].content,/Switch to this unused detail/)
  const result=turns.length===3?{reviews:turns.map(()=>({score:85,feedback:'Great example'}))}:{question:turns.length?'Explain '+turns.at(-1).answer+' in Database notes':'What is a Database index?'}
  res.end(JSON.stringify({choices:[{message:{content:JSON.stringify(result)}}]}))
 }).listen(3801,'127.0.0.1')
@@ -30,7 +32,7 @@ async function test(){
  await p.setViewportSize({width:375,height:812})
  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=375))
  await p.click('#type');await p.fill('#notes','Database');await p.click('#upload')
- await p.setInputFiles('#file',{name:'notes.txt',mimeType:'text/plain',buffer:Buffer.from('Database notes')})
+ await p.setInputFiles('#file',{name:'notes.txt',mimeType:'text/plain',buffer:Buffer.from('Database notes and indexing basics.')})
  await p.getByText(/Ready ·/).waitFor()
  await p.selectOption('#count',{label:'3 questions'})
  await p.click('#start');await p.selectOption('#provider','Custom')
@@ -45,7 +47,7 @@ async function test(){
  await p.getByText('Pass · 85%').waitFor()
  assert.equal(await p.locator('.citation').count(),3)
  await p.locator('.citation summary').first().click()
- assert.equal(await p.locator('.citation p').first().textContent(),'Database notes')
+ assert.equal(await p.locator('.citation p').first().textContent(),'Database notes and indexing basics.')
  await p.click('#historyBtn');assert.equal(await p.locator('#stage article').count(),2)
  assert(!/fake-test-key|Database|index1/.test(await p.evaluate(()=>JSON.stringify(localStorage))))
  await p.reload();await p.getByText('Add API key').waitFor();p.setDefaultTimeout(90000)

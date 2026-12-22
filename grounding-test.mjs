@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {indexMaterial,choose,repeated} from './public/passages.mjs'
-import {validateQuestion,nextTask} from './questions.mjs'
+import {validateQuestion,nextTask,freshFocus} from './questions.mjs'
 const a='Library returns and overdue fines depend on checkouts. '
 const b='Serverless workloads run in isolated Azure Functions. '
 const c='MySQL indexes speed up reads for database clients. '
@@ -22,3 +22,5 @@ const big=indexMaterial(c.repeat(500))
 const ten=Array.from({length:10},(_,i)=>({source:i+1,question:'What?',answer:'test'}))
 assert.deepEqual(choose(big,ten,true,12000).map(p=>p.id),ten.map(t=>t.source))
 console.log('Passage selection, answer relevance, retries and grading references passed')
+assert.match(freshFocus([{id:1,text:'Only librarians can extend holds. Readers receive reminders after three days.'}],[{question:'Who can extend holds?',answer:'Only librarians'}]),/reminders/)
+assert(repeated('What happens to unclaimed books?',[{question:'What does the library do with unclaimed books?'}]))

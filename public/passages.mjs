@@ -1,4 +1,4 @@
-const stop=new Set('a an the and with what when where which how would could should can have does did are you your tell explain why this that from about there into some they will more than used use using for not was were has its also each then like other these their such only just know think answer question example notes one two give please'.split(' '))
+const stop=new Set('a an to of in by at on is it as be or if do me we he she the and with what when where which how would could should can have does did are you your tell explain why this that from about there into some they will more than used use using for not was were has its also each then like other these their such only just know think answer question example notes one two give please'.split(' '))
 function words(text){
  return new Set((text.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}+#.-]*/gu)||[]).map(w=>w.replace(/\.$/,'')).filter(w=>w.length>1&&!stop.has(w)))
 }
@@ -60,6 +60,7 @@ export function overlap(a,b){
 }
 function signature(text){
  const normalized=text.toLowerCase()
+  .replace(/\b(happens?|do|done)\b/g,'')
   .replace(/\b(how long|length of time|time period)\b/g,'duration')
   .replace(/\b(why|reason for|purpose of)\b/g,'purpose')
   .replace(/\b(benefits?|advantages?)\b/g,'benefit')
@@ -74,6 +75,8 @@ export function repeated(q,turns){
   if(normalize(question)===normalize(q))return true
   const prior=signature(question)
   const hits=[...terms].filter(w=>prior.has(w)).length
+  const sameIntent=/^what\b/i.test(q)&&/^what\b/i.test(question)
+  if(sameIntent&&hits>=2&&hits===Math.min(terms.size,prior.size)&&Math.abs(terms.size-prior.size)<=1)return true
   return hits>=3&&hits/Math.max(terms.size,prior.size)>=0.85
  })
 }

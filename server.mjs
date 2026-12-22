@@ -1,5 +1,5 @@
 import {localModels,generateLocal} from './ollama.mjs'
-import {nextTask,validateQuestion} from './questions.mjs'
+import {nextTask,validateQuestion,freshFocus} from './questions.mjs'
 import {providerError} from './provider-errors.mjs'
 import http from 'node:http'
 import {readFile} from 'node:fs/promises'
@@ -52,7 +52,7 @@ async function interview({provider,key,model,notes,level,count,turns,passages=[]
  const format=provider==='Local'?{temperature:0.35,response_format:{type:'json_schema',json_schema:{name:'interview',strict:true,schema}}}:provider==='OpenAI'?{response_format:{type:'json_object'}}:{}
  const [url]=providers[provider]
  for(let attempt=0;attempt<(done?1:2);attempt++){
- const task=done?'Grade all '+count+' answers separately.':nextTask(turns,passages.length>0,attempt)
+ const task=attempt&&passages.length&&freshFocus(passages,turns)|| (done?'Grade all '+count+' answers separately.':nextTask(turns,passages.length>0,attempt))
  const messages=[{role:'system',content:prompt},{role:'user',content:JSON.stringify({notes:sources,turns})+'\nInterviewer task: '+task}]
  let content
  if(provider==='Ollama')content=await generateLocal(model,messages,schema,done)
