@@ -7,8 +7,12 @@ const mock=http.createServer(async(req,res)=>{
  assert.equal(req.headers.authorization,'Bearer fake-test-key')
  const {notes,turns}=JSON.parse(JSON.parse(body).messages[1].content.split('\n')[0])
  assert.match(notes,/Database/)
- if(!calls++){res.writeHead(429);return res.end()}
- const result=turns.length===3?{reviews:turns.map(()=>({score:85,feedback:'Great example'}))}:{question:turns.length?'Explain '+turns.at(-1).answer:'What is indexing?'}
+ calls++
+ if(calls===1){res.writeHead(429);return res.end(JSON.stringify({error:{code:'insufficient_quota',message:'fake-test-key'}}))}
+ if(calls===2){res.writeHead(429,{'retry-after':'3'});return res.end()}
+ if(calls===4)return res.end(JSON.stringify({choices:[{message:{content:JSON.stringify({question:turns[0].question,source:1})}}]}))
+ if(calls===5)assert.match(JSON.parse(body).messages[1].content,/Switch to this unused detail/)
+ const result=turns.length===3?{reviews:turns.map(()=>({score:85,feedback:'Great example'}))}:{question:turns.length?'Explain '+turns.at(-1).answer+' in Database notes':'What is a Database index?'}
  res.end(JSON.stringify({choices:[{message:{content:JSON.stringify(result)}}]}))
 }).listen(3801,'127.0.0.1')
 const app=spawn(process.execPath,['server.mjs'],{env:{...process.env,PORT:3800,CUSTOM_BASE:'http://127.0.0.1:3801/v1',CUSTOM_MODEL:'test'},stdio:'inherit'})
@@ -28,17 +32,22 @@ async function test(){
  await p.setViewportSize({width:375,height:812})
  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=375))
  await p.click('#type');await p.fill('#notes','Database');await p.click('#upload')
- await p.setInputFiles('#file',{name:'notes.txt',mimeType:'text/plain',buffer:Buffer.from('Database notes')})
+ await p.setInputFiles('#file',{name:'notes.txt',mimeType:'text/plain',buffer:Buffer.from('Database notes and indexing basics.')})
  await p.getByText(/Ready ·/).waitFor()
  await p.selectOption('#count',{label:'3 questions'})
  await p.click('#start');await p.selectOption('#provider','Custom')
  await p.fill('#secret','fake-test-key');await p.click('#config button.primary')
- await p.click('#start');await p.getByText(/429/).waitFor();await p.click('#retry')
+ await p.click('#start');await p.getByText(/429.*quota exhausted/).waitFor()
+ assert(!(await p.locator('#stage').innerText()).includes('fake-test-key'))
+ await p.click('#retry');await p.getByText(/Temporary rate limit.*3 seconds/).waitFor();await p.click('#retry')
  for(let i=0;i<3;i++){
  if(i)await p.getByText('Explain index'+(i-1)).waitFor()
  await p.fill('#answer','index'+i);await p.click('#next')
  }
  await p.getByText('Pass · 85%').waitFor()
+ assert.equal(await p.locator('.citation').count(),3)
+ await p.locator('.citation summary').first().click()
+ assert.equal(await p.locator('.citation p').first().textContent(),'Database notes and indexing basics.')
  await p.click('#historyBtn');assert.equal(await p.locator('#stage article').count(),2)
  assert(!/fake-test-key|Database|index1/.test(await p.evaluate(()=>JSON.stringify(localStorage))))
  await p.reload();await p.getByText('Add API key').waitFor();p.setDefaultTimeout(90000)
